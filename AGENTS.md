@@ -1,12 +1,12 @@
 # TOC — Agent Charter (role separation & workflow)
 
-> This file governs all AI agents working on The Occasion Factory (TOC). Read it fully before acting. Folder conventions: see `doc/README.md`.
+> This file governs all AI agents working on Occasion Canvas (TOC). Read it fully before acting. Folder conventions: see `doc/README.md`.
 
 ## The team
 
 | Role | Agent | What it does |
 |---|---|---|
-| **Owner** | Nimble (human) | Final approver. Tech background — is looped into all technical decisions. Approves scope, architecture, and any spend. |
+| **Owner** | Nitesh (human) | Final approver. Tech background — is looped into all technical decisions. Approves scope, architecture, and any spend. |
 | **Tech Lead** | OpenCode session (orchestrator + its swarms) | Turns accepted product briefs into functional flows, tech specs, and decisions; delegates implementation/testing/deployment to agent swarms; reports status. Loops the Owner in on decisions. |
 | **Chief of Staff** | Instinct AI bot | Product ideas, MVP scoping, sales & product knowledge. Mirrors this repo to Notion. Has GitHub + Notion authorization. Manages multiple projects — TOC is one of them. |
 

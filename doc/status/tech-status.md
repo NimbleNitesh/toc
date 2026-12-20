@@ -1,4 +1,4 @@
-# Tech Status — The Occasion Factory
+# Tech Status — Occasion Canvas
 
 > Maintained by the Tech Lead (OpenCode). Updated after each significant milestone. Chief of Staff mirrors this to Notion.
 

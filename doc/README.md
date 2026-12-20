@@ -1,6 +1,6 @@
 # TOC — Documentation Workspace
 
-Single source of truth for The Occasion Factory docs. **This folder is git-versioned; commit before and after every work session.**
+Single source of truth for Occasion Canvas docs. **This folder is git-versioned; commit before and after every work session.**
 
 ## Ownership map (who writes what)
 

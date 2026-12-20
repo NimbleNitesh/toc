@@ -1,4 +1,4 @@
-# The Occasion Factory (TOC) — Idea & Scope
+# Occasion Canvas (TOC) — Idea & Scope
 
 > Status: DRAFT — raw idea organized. Functional flows to be defined next.
 > Diagrams (mermaid) deferred until the flow is complex enough to need them.
