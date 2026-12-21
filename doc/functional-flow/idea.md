@@ -72,4 +72,4 @@ A one-shot destination for **organizing all sorts of events** — and, beyond or
 2. ~~Which half is the product~~ → decided (organizer-first, free, ads later)
 3. Guests need accounts? → *decided: no* — per-guest link-based RSVP, accounts only when the social phase begins (D6, proposed).
 4. ~~Vendors in v1~~ → decided (checklist items only)
-5. Multi-day events → *proposed*: one event with multiple functions (D7). Pending Owner.
+5. Multi-day events → *decided*: one event with multiple functions (D7, approved 2026-12-22).

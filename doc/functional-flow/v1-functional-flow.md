@@ -107,12 +107,12 @@ Guest opens their personal link → **fast, mobile-first page** (see budget belo
 
 Public search & discovery · following · feeds · photo posting, likes, comments · vendor booking or marketplace · payments · guest-facing messaging or automated guest reminders · mobile native apps (web only) · B2B/business accounts · **any guest data on guest-facing pages** ("who is coming" is v2 at the earliest).
 
-*Host-side notification (A8) is pending an Owner decision (D9): either in-app summary only, or in-app + a weekly digest email to the host's own address (never guests).*
+*Host-side notification (A8) decided 2026-12-22 (D9 rejected): in-app summary line only — no email automation of any kind in v1.*
 
 ## 7. Product review adoption record
 
 Source: `doc/product/gaps.md` (Instinct, 2026-12-21). Adopted into this flow:
 - **B1–B4, B6** (v1-blocking): per-guest links & attribution (3.3/3.4), RSVP-by date (3.4), named companions (3.4), QR'd share image (3.3), guest-page performance budget (3.4).
 - **A1–A7, A9** (v1-acceptable, integrated with named workarounds): co-host edit attribution, guest-list privacy rules, duplicate merging, event language, offline day-of + copy-as-text, host notes, INR/quantity×rate budget, photo handling.
-- **A8** (host digest email): pending Owner decision (D9).
-- **B5** (single date vs functions): proposed as functions-in-one-event (D7), pending Owner decision.
+- **A8** (host digest email): **rejected** (D9) — in-app summary line only.
+- **B5** (single date vs functions): adopted as functions-in-one-event (D7, approved).
