@@ -63,13 +63,13 @@ A one-shot destination for **organizing all sorts of events** — and, beyond or
 1. **Primary v1 user = personal organizer** (one human planning their own event — anniversary, wedding). Institutional/B2B later. → see `tech-decisions/decisions.md` D4
 2. **Organizer-first; free to start.** Monetization later via advertising once the network grows. → D2, D3
 3. **Architecture: two backend apps (organizer + social), shared frontend.** → D1
-4. **Performance is a requirement**: guest-facing pages must be really fast. → D2
+4. **Performance is a requirement**: guest-facing pages must be really fast. → D2, quantified by D8 (proposed)
 5. **Vendors stay as checklist items in v1** — no marketplace/booking.
 
 ## Open questions (remaining)
 
 1. ~~Who is the primary user for v1~~ → decided (personal organizer)
 2. ~~Which half is the product~~ → decided (organizer-first, free, ads later)
-3. Guests need accounts? → *proposed: no* — link-based RSVP, accounts only when the social phase begins. See `v1-functional-flow.md` §5.
+3. Guests need accounts? → *decided: no* — per-guest link-based RSVP, accounts only when the social phase begins (D6, proposed).
 4. ~~Vendors in v1~~ → decided (checklist items only)
-5. Multi-day events (e.g., weddings) — single date in v1? **Confirm.**
+5. Multi-day events → *proposed*: one event with multiple functions (D7). Pending Owner.

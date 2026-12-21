@@ -7,15 +7,15 @@
 ## Where we are
 
 - **Phase:** Pre-development — product definition.
-- Done: idea organized, v1 functional flow drafted (`doc/functional-flow/v1-functional-flow.md`), tech decision log started (D1–D5), AI-first principle adopted, agent charter ratified (`AGENTS.md`), repo git-initialized.
+- Done: idea organized, v1 functional flow drafted and updated with the product gaps review (per-guest links, RSVP-by date, companions, QR'd share image, performance budget, privacy rules), decisions D1–D9 logged (D6–D9 proposed, pending Owner).
+- 2026-12-22: adopted `doc/product/gaps.md` into `doc/functional-flow/v1-functional-flow.md` (§7 records what was adopted).
 
 ## Next up
 
-1. Owner review of the v1 functional flow (confirm co-host, manual invite share, single-vs-multi-day events).
-2. First product brief from Chief of Staff → MVP scope confirmation.
-3. Technical spec: system design for organizer app (D1: two backends + shared frontend) once scope is locked.
-4. GitHub remote setup; repo becomes the shared transport with Chief of Staff.
+1. Owner decisions on D6–D9 (per-guest links + QR image, functions-in-one-event, performance budget, host digest email).
+2. Technical spec: system design for organizer app (D1: two backends + shared frontend) once D6–D9 are approved.
+3. Swarm planning: first build tasks from the approved flow.
 
 ## Open blockers
 
-- GitHub authentication for the Tech Lead session (one-time `gh auth login` by Owner).
+- D6–D9 Owner approval (see `doc/tech-decisions/decisions.md`).
