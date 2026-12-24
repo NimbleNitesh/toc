@@ -1,19 +1,19 @@
 # Occasion Canvas v1 — System Overview (High-Level Design)
 
 > Status: DRAFT for review
-> Scope: v1 as defined in `doc/functional-flow/v2-functional-flow.md` (canonical v1 scope). Decisions: `doc/tech-decisions/decisions.md` D1–D21. **D20 (album-lite) and D21 (media domain in `toc-core`) are proposed — v1 or v1.1 pending the Owner.** The album is designed here as an event-scoped capability (§3.1, §4.5, §6.1) so it can ship in v1 or v1.1 without rework; it is not assumed in the v1 launch scope.
+> Scope: v1 as defined in `doc/functional-flow/v2-functional-flow.md` (canonical v1 scope), plus the event photo album approved in D20/D21 (photos posted in Chat 2, S3 via presigned uploads, per-event gallery view, `toc-core`-owned media domain). Decisions: `doc/tech-decisions/decisions.md` D1–D21 (D11 rejected, superseded by D14/D15; all others approved).
 > Audience: implementers of `toc-core`, `toc-chat`, `toc-bot`, `toc-network`, `toc-web`.
 > This document describes the approved architecture (D18/D19) at the system level. Per-service API contracts, schemas and runbooks belong in separate documents.
 
 ## 1. Scope, constraints and design principles
 
-**v1 in one line:** one registered host (optionally a co-host) plans a private event end-to-end — guest list, per-guest invitations, attributable RSVPs, checklist, budget, day-of view — with two built-in chats and a suggest-only AI bot.
+**v1 in one line:** one registered host (optionally a co-host) plans a private event end-to-end — guest list, per-guest invitations, attributable RSVPs, checklist, budget, day-of view — with two built-in chats, a suggest-only AI bot, and a per-event photo album (D20/D21).
 
 **Five apps (D18):**
 
 | App | Language / stack | Role |
 |---|---|---|
-| `toc-core` | Rust (axum, tokio, sqlx, aws-sdk-rust) | Hosts, events, event memory, access control for bot/chat; owns the per-guest token identity |
+| `toc-core` | Rust (axum, tokio, sqlx, aws-sdk-rust) | Hosts, events, event memory, media/album domain, access control for bot/chat; owns the per-guest token identity |
 | `toc-chat` | Rust (axum, tokio, sqlx, aws-sdk-rust) | Event chat: two chats per event (Chat 1 planning, Chat 2 guests), WebSocket gateway |
 | `toc-bot` | Python (LangChain / LangGraph) | Suggest-only AI agents: drafts, web vendor research, assignment queue |
 | `toc-network` | Rust (axum, tokio, sqlx) | Supplier self-registration; **stub in v1** — interface defined, minimal implementation |
@@ -29,7 +29,7 @@
 4. **No hidden side effects.** The bot has no telephony, booking, payment or guest-messaging capability in v1 — enforced by tool allowlist and service permissions, not by prompt instructions.
 5. **Boring infrastructure first.** Single region, single chat instance, in-process WebSocket fan-out, managed Postgres, DynamoDB on-demand. Scale-out paths are named but not built.
 
-**Explicitly out of v1:** canvas, supplier directory (phase 3), bot calls/booking (phase 4), public discovery/feeds, payments, business accounts, native apps, automated guest messaging. **Album-lite / media (D20, D21 — proposed, v1 or v1.1 pending Owner):** designed as an event-scoped capability in §3.1, §4.5 and §6.1; not assumed in the v1 launch scope.
+**Explicitly out of v1:** canvas, supplier directory (phase 3), bot calls/booking (phase 4), public discovery/feeds, payments, business accounts, native apps, automated guest messaging. **In v1 (D20/D21):** the photo album — guests post photos in Chat 2, stored in S3 via presigned uploads, viewable in a per-event gallery; the media domain is owned by `toc-core` (§3.1, §4.5, §6.1).
 
 ## 2. Architecture overview
 
@@ -70,6 +70,8 @@ flowchart LR
   Host --> Web
   Guest --> CDN
   Guest -->|"RSVP POST /g/token/rsvp"| Core
+  Guest -->|"gallery API (token)"| Core
+  Guest -->|"presigned PUT (media)"| S3
   Guest -->|"Chat 2 WebSocket (token)"| Chat
   Host -->|"Chat WebSocket (ticket)"| Chat
   Web --> Core
@@ -101,12 +103,12 @@ flowchart LR
 | Hosts, sessions, events, functions, co-hosts | `toc-core` | Postgres `core` | Relational, transactional |
 | Guests, per-guest tokens, RSVPs, companions | `toc-core` | Postgres `core` | Token stored as SHA-256 hash; PII never leaves core |
 | Checklist, budget lines, invitation/card metadata, asset keys | `toc-core` | Postgres `core` | Accepted data only |
-| Media / album (media table, event scope, uploader = guest token or host, S3 keys) | `toc-core` | Postgres `core` + S3 `media/` | **D21 proposed — v1 or v1.1 pending Owner**; `toc-chat` stores only media references |
+| Media / album (media table, event scope, uploader = guest token or host, S3 keys) | `toc-core` | Postgres `core` + S3 `media/` | D21 (approved): `toc-chat` stores only media references |
 | Event-kind-specific memory (flexible schema) | `toc-core` | DynamoDB `event_memory` | Keyed by `event_id` + `kind`; schema not settled (D19) |
-| Chats, members, messages, polls, votes, read cursors | `toc-chat` | Postgres `chat` | Chat 2 stores display names only; photo messages store media references only (D21 proposed) |
+| Chats, members, messages, polls, votes, read cursors | `toc-chat` | Postgres `chat` | Chat 2 stores display names only; photo messages store media references only (D21) |
 | Bot threads, checkpoints, assignment queue, research cache, drafts | `toc-bot` | DynamoDB `bot_state` | Large artifacts in S3 |
 | Supplier profiles / listings | `toc-network` | Postgres `network` | Stub schema in v1 |
-| Guest pages, card images, share images, media objects, chat attachments | `toc-core` / `toc-chat` | S3 + CDN | Keys owned by the writing service; media objects owned by `toc-core` (D21 proposed) |
+| Guest pages, card images, share images, media objects, chat attachments | `toc-core` / `toc-chat` | S3 + CDN | Keys owned by the writing service; media objects owned by `toc-core` (D21) |
 
 ## 3. Services
 
@@ -122,7 +124,7 @@ flowchart LR
 - RSVPs: Going / Can't come / Maybe, named companions with child tick, per-guest allowance, RSVP-by date, one-line message; open tracking.
 - Checklist and budget: items, co-host edit attribution and conflict copies, INR whole-rupee budget lines with quantity × rate.
 - Invitations: card versions (carousel or AI-generated), QR + short-link footer, share image, **static guest-page rendering and upload to S3**, CDN purge on edit/revoke.
-- **Media / album (D20, D21 — proposed, v1 or v1.1 pending Owner):** owns the media domain — the `media` table (event-scoped; uploader = guest token or host; kind, S3 key, content type, size, created_at, deleted_at), **presigned S3 uploads** (short TTL, content-type and size constrained, key minted by `toc-core`), and the **gallery API**: token-authorized view for guests (event-scoped, display names only) and host-JWT manage/delete. Chat is where photos enter; the album is an event asset. If media volume ever demands it, the media domain can split into its own service without touching chat's schema.
+- **Media / album (D20, D21 — approved, v1):** owns the media domain — the `media` table (event-scoped; uploader = guest token or host; kind, S3 key, content type, size, created_at, deleted_at), **presigned S3 uploads** (short TTL, content-type and size constrained, key minted by `toc-core`), and the **gallery API**: token-authorized view for guests (event-scoped, display names only) and host-JWT manage/delete. Chat is where photos enter; the album is an event asset. If media volume ever demands it, the media domain can split into its own service without touching chat's schema.
 - Access control: the authority for "who may see/do what" — event membership, guest token introspection, bot/chat permission checks.
 - Internal event emission: `event.created`, `event.updated`, `guest.token_revoked`, `invitation.published` to `toc-chat` and `toc-bot` (transactional outbox in Postgres, at-least-once delivery, idempotent consumers).
 
@@ -131,13 +133,13 @@ flowchart LR
 **Explicit non-responsibilities**
 
 - Does not store or serve chat messages, chat membership or read state (that is `toc-chat`).
-- Does not store photo bytes in Postgres; media objects live in S3 and are referenced by the `media` table. Does not own chat message rows — `toc-chat` stores only media references in photo messages (D21 proposed).
+- Does not store photo bytes in Postgres; media objects live in S3 and are referenced by the `media` table. Does not own chat message rows — `toc-chat` stores only media references in photo messages (D21).
 - Does not run LLM calls, prompts or agent state (that is `toc-bot`).
 - Does not own supplier profiles or listings (that is `toc-network`).
 - Does not send email/SMS/WhatsApp to guests (manual host share only).
 - Does not render the host UI; `toc-web` does.
 
-**Interfaces:** public guest endpoints (`GET /g/{token}` is CDN-served, `POST /g/{token}/rsvp`, `GET /g/{token}/o.gif`, `GET /g/pick`, `POST /g/pick`); host API behind `toc-web` BFF (`/api/v1/...`, JWT); internal API for `toc-chat` and `toc-bot` (`/internal/...`, service token).
+**Interfaces:** public guest endpoints (`GET /g/{token}` is CDN-served, `POST /g/{token}/rsvp`, `GET /g/{token}/o.gif`, `GET /g/pick`, `POST /g/pick`); host API behind `toc-web` BFF (`/api/v1/...`, JWT); media endpoints (`/api/v1/events/{event_id}/media/...` — guest token for upload/gallery view, host JWT for manage/delete); internal API for `toc-chat` and `toc-bot` (`/internal/...`, service token).
 
 ### 3.2 `toc-chat`
 
@@ -148,14 +150,14 @@ flowchart LR
 - WebSocket gateway: connection auth (host ticket or guest token), membership check, in-process fan-out hub, heartbeat.
 - Chat 2 announcements and simple polls/surveys (D17): poll message, options, attributed votes (default), no analytics.
 - Bot invocation hook: on a Chat 1 message that mentions/addresses the bot or on an explicit invoke, call `toc-bot` asynchronously and accept its reply as a `bot` participant message.
-- Photo messages in Chat 2 (D20/D21 — **proposed, v1 or v1.1 pending Owner**): `toc-chat` stores only a **media reference** (`media_id`, optional thumbnail key) in the message row; the bytes and the media record belong to `toc-core`. No attachments in the v1 launch scope.
+- Photo messages in Chat 2 (D20/D21 — approved, v1): `toc-chat` stores only a **media reference** (`media_id`, optional thumbnail key) in the message row; the bytes and the media record belong to `toc-core`.
 
-**Owned data:** Postgres `chat` (chats, chat_members, messages, polls, poll_options, poll_votes, read_cursors, attachments); S3 prefix `chat-attachments/` (reserved; photo bytes live under `toc-core`'s `media/` prefix per D21 proposed).
+**Owned data:** Postgres `chat` (chats, chat_members, messages, polls, poll_options, poll_votes, read_cursors, attachments); S3 prefix `chat-attachments/` (reserved; photo bytes live under `toc-core`'s `media/` prefix per D21).
 
 **Explicit non-responsibilities**
 
 - Does not own identity, guest tokens, event membership or PII; it validates against `toc-core` and caches the result briefly.
-- Does not own media records, presigned uploads or the gallery API (that is `toc-core`, D21 proposed); it only references media in photo messages.
+- Does not own media records, presigned uploads or the gallery API (that is `toc-core`, D21); it only references media in photo messages.
 - Does not run the bot; it only invokes `toc-bot` and relays replies.
 - Does not send push notifications, email or WhatsApp messages in v1.
 - Does not store guest phone/email; Chat 2 shows display names only.
@@ -204,7 +206,7 @@ flowchart LR
 
 **Responsibilities**
 
-- One Next.js React app: signup/login, events dashboard, create-event wizard, event workspace (Overview / Checklist / Guests / Budget), invitation builder, Chat 1, Chat 2 (host/co-host), guest chat route (`/chat/g/{token}`), day-of view. If D20/D21 are approved: the event gallery view and the photo-upload control in Chat 2 (request presigned PUT from `toc-core`, upload to S3, then post the media reference to `toc-chat`).
+- One Next.js React app: signup/login, events dashboard, create-event wizard, event workspace (Overview / Checklist / Guests / Budget), invitation builder, Chat 1, Chat 2 (host/co-host), guest chat route (`/chat/g/{token}`), day-of view, the **event gallery view** and the **photo-upload control in Chat 2** (request presigned PUT from `toc-core`, upload to S3, then post the media reference to `toc-chat`).
 - BFF routes: hold the host session in httpOnly cookies, attach the access JWT to service calls, mint short-lived WebSocket tickets, never expose service tokens to the browser.
 - Guest chat route: exchanges the per-guest token for a chat session and connects to `toc-chat`; the performance-critical RSVP page is **not** served by `toc-web` (see §6).
 
@@ -449,22 +451,67 @@ sequenceDiagram
 **Notes**
 
 - Chat 2 stores and broadcasts **display names only** — never phone, email or RSVP state.
-- Guest messages in Chat 2 are plain text, attributed by display name; no attachments in v1 (D20 album-lite is proposed, not in v1).
+- Guest messages in Chat 2 are plain text or photo messages (D20/D21), attributed by display name; photo messages carry only a media reference (see §4.5).
 - Polls are attributed by default; analytics are out of v1 (D17).
 - Fan-out is in-process; see §3.2 for the single-instance limitation.
+
+### 4.5 Guest photo upload → album gallery (D20/D21 — approved, v1)
+
+The album is an **event-scoped capability owned by `toc-core`** (media table, presigned S3 uploads, gallery API). Chat is where photos enter; `toc-chat` stores only media references in photo messages.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor G as Guest (Chat 2, token identity)
+  participant W as toc-web (guest chat route)
+  participant C as toc-core (media domain)
+  participant S3 as S3 (media/)
+  participant CH as toc-chat
+  participant CDN as CDN
+
+  G->>W: select photo in Chat 2
+  W->>C: POST /api/v1/events/{event_id}/media/uploads (guest token, content_type, size)
+  C->>C: validate token (hash, not revoked, event active), type/size limits
+  C->>C: mint media_id + key media/{event_id}/{media_id}/original
+  C->>C: insert media row (status=pending, uploader=guest_id)
+  C-->>W: presigned PUT URL (short TTL) + media_id
+  W->>S3: PUT bytes directly (presigned URL, content-type/size constrained)
+  S3-->>W: 200 OK
+  W->>C: POST /api/v1/events/{event_id}/media/{media_id}/complete (guest token)
+  C->>S3: HEAD object, verify size/content-type
+  C->>C: status=ready, enqueue thumbnail (thumb.webp)
+  C-->>W: media reference (media_id, thumb key)
+  W->>CH: WS message.create (chat_id=guests, kind=photo, media_id)
+  CH->>C: GET /internal/media/{media_id} (service token)
+  C-->>CH: event_id, status=ready, uploader display name
+  CH->>CH: persist message with media reference only
+  CH-->>G: broadcast message.new (media_id, thumb URL)
+  G->>C: GET /api/v1/events/{event_id}/gallery (guest token)
+  C-->>G: gallery list (media_id, thumb/original URLs, uploader name, created_at)
+  G->>CDN: GET thumbnails / originals
+  CDN-->>G: cached media
+  Note over C: Host (JWT) can manage/delete any media; delete = soft delete + CDN purge + chat shows "photo removed"
+```
+
+**Notes**
+
+- **Ownership:** `toc-core` owns the `media` table (event-scoped; uploader = guest token or host), the presigned upload URLs and the gallery API. `toc-chat` stores only `media_id` + thumbnail key in the message row; it never stores bytes or media metadata.
+- **Upload path:** bytes go browser → S3 directly via a short-TTL presigned PUT; no service sits on the byte path. `toc-core` mints the key and validates content type/size before signing, then verifies the object on `complete`.
+- **View path:** gallery API is token-authorized for guests (event-scoped, display names only) and host-JWT for manage/delete. Thumbnails and originals are served through the CDN.
+- **Scope:** D20 (album-lite) and D21 (media domain in `toc-core`) are **approved and in v1**. If media volume ever demands it, the media domain can split into its own service without touching chat's schema.
 
 ## 5. Auth and identity model
 
 | Principal | Credential | Issued by | Used for | Notes |
 |---|---|---|---|---|
-| **Host / co-host** | Access JWT (EdDSA, 15 min) + rotating refresh token (opaque, 30 days, hashed in `sessions`) | `toc-core` | `toc-web` BFF calls, WS ticket request | Refresh token in httpOnly, Secure, SameSite=Lax cookie; access token never in localStorage |
-| **Guest** | Per-guest token (128-bit random, opaque) | `toc-core` at invitation generation | Static guest page URL, RSVP POST, open pixel, Chat 2 WS | No account; stored as SHA-256 hash; revocable; scoped to one event |
+| **Host / co-host** | Access JWT (EdDSA, 15 min) + rotating refresh token (opaque, 30 days, hashed in `sessions`) | `toc-core` | `toc-web` BFF calls, WS ticket request, media manage/delete | Refresh token in httpOnly, Secure, SameSite=Lax cookie; access token never in localStorage |
+| **Guest** | Per-guest token (128-bit random, opaque) | `toc-core` at invitation generation | Static guest page URL, RSVP POST, open pixel, Chat 2 WS, media upload + gallery view (D21) | No account; stored as SHA-256 hash; revocable; scoped to one event |
 | **Bot** | Service principal `bot` (no user row) | `toc-core` service registry | Chat 1 participant, internal APIs | Cannot authenticate as a host or guest; no guest tokens |
 | **Service** | Per-service bearer token (mTLS-lite) | Deployment secret store | Internal service-to-service calls | Private network only; scoped per caller; rotatable |
 
 **Host JWT.** Claims: `iss=toc-core`, `sub=host_id`, `sid=session_id`, `aud` (`toc-web` or `toc-chat`), `iat`, `exp`, `jti`. `toc-web` verifies locally against `toc-core` JWKS; `toc-chat` verifies WS tickets signed by `toc-core`. Co-host is the same account class with an `event_members` row (`role=cohost`); authorization checks role per event.
 
-**Guest token.** Opaque capability token, no structure. Scopes are implicit in the endpoint: `GET /g/{token}` (CDN static page), `POST /g/{token}/rsvp`, `GET /g/{token}/o.gif`, `WS /ws?chat=guests`. Validation = hash lookup + `revoked_at IS NULL` + event active. The token appears in URLs, so: `Referrer-Policy: no-referrer` on guest pages, no third-party resources, no full-token logging (log `token_id` only), per-token CDN cache key. The generic group link (`/g/pick`) lists **names only**, is rate-limited, and re-selecting a name returns the same token (idempotent minting).
+**Guest token.** Opaque capability token, no structure. Scopes are implicit in the endpoint: `GET /g/{token}` (CDN static page), `POST /g/{token}/rsvp`, `GET /g/{token}/o.gif`, `WS /ws?chat=guests`, media upload + gallery view (`/api/v1/events/{event_id}/media/...`, D21). Validation = hash lookup + `revoked_at IS NULL` + event active. The token appears in URLs, so: `Referrer-Policy: no-referrer` on guest pages, no third-party resources, no full-token logging (log `token_id` only), per-token CDN cache key. The generic group link (`/g/pick`) lists **names only**, is rate-limited, and re-selecting a name returns the same token (idempotent minting).
 
 **Bot identity.** A system participant, not an account. It authenticates with its service token; `toc-core` grants it read-only event context (PII-redacted) and draft endpoints; `toc-chat` accepts bot-authored messages **only in Chat 1** and only via the internal API. In Chat 2 the bot has no write path; a host-approved draft is sent by the host and attributed to the host.
 
@@ -488,6 +535,15 @@ Budget (D8 as amended by D13): first view ≤ ~200 KB; card image ≤ ~120 KB (J
 8. **Budget enforcement in CI.** A build check measures generated HTML+CSS gzipped size and card image bytes; a synthetic check runs the page on the Fast 3G / 4G profile and asserts the D13 degradation rule on Slow 3G.
 
 **Forbidden on the guest page:** JS frameworks, external fonts/scripts, analytics, third-party images, any other guest's data, phone/email of any guest, "who is coming" lists.
+
+### 6.1 Album media delivery (D20/D21 — v1)
+
+The album does **not** touch the RSVP page budget: the static guest page stays zero-JS and unchanged; photo upload and the gallery live in the React app (`toc-web` guest chat route and event gallery route).
+
+- **Upload:** browser → S3 directly via a short-TTL presigned PUT minted by `toc-core`; content type and size are constrained before signing (e.g., JPEG/WebP/PNG, ≤ ~10 MB original); `toc-core` verifies the object on `complete`.
+- **Processing:** `toc-core` generates a thumbnail (e.g., ≤ ~60 KB WebP) and strips EXIF (including GPS) from the stored derivative; originals are kept for the gallery.
+- **Delivery:** thumbnails and originals are served through the CDN with immutable, versioned keys; the gallery API is token-authorized for guests and host-JWT for manage/delete.
+- **Moderation:** host can delete any media (soft delete + CDN purge; the Chat 2 message shows "photo removed"); upload rate limits per guest token and per event.
 
 ## 7. Bot orchestration outline
 
@@ -589,7 +645,7 @@ flowchart LR
 | `mailpit` | `axllent/mailpit` | Catches host verification/reset emails |
 | `llm` | real API key via env, or a deterministic mock | Bot development without spend |
 
-Dev notes: seed script creates tables, buckets and a demo host; `toc-bot` runs with a mock LLM by default in CI; guest pages are generated into MinIO and served through the local CDN emulator so the static path is exercised in dev.
+Dev notes: seed script creates tables, buckets and a demo host; `toc-bot` runs with a mock LLM by default in CI; guest pages are generated into MinIO and served through the local CDN emulator so the static path is exercised in dev; MinIO is exposed on localhost so presigned media uploads (D21) work from the browser.
 
 ### 8.2 Production — cost-conscious note (no cloud vendor chosen yet)
 
@@ -622,12 +678,12 @@ Dev notes: seed script creates tables, buckets and a demo host; `toc-bot` runs w
 | R13 | Card generation latency/cost and CDN invalidation on card change | Slow invitation generation; stale cards | Generate once per card version, async job with progress, immutable versioned URLs, purge old paths |
 | R14 | Host email deliverability (verification/reset) | Hosts cannot sign up or recover | Transactional provider with SPF/DKIM/DMARC; bounce monitoring; no guest email in v1 (D9) |
 | R15 | Guest PII and India DPDP compliance (phone/email in core, names in chat) | Regulatory and trust exposure | PII confined to `toc-core`; redacted bot context; retention/deletion policy; data-processing review before launch |
-| R16 | D20 album-lite (proposed) would add photo uploads to Chat 2 + gallery | Scope creep, storage/moderation cost | Not in v1; if approved, add S3 prefix + chat attachment metadata + moderation/abuse plan before build |
+| R16 | Album media (D20/D21, v1): photo uploads in Chat 2 + per-event gallery | Storage/CDN cost, abuse/NSFW uploads, EXIF privacy, media volume on `toc-core` | Presigned uploads with type/size limits, EXIF stripping, host delete + soft delete, per-token rate limits, CDN immutable keys; media domain can split into its own service if volume demands (D21) |
 | R17 | Single region, no HA, no Redis | Downtime during an event day | Backups + restore drills; status page; acceptable v1 tradeoff documented with the Owner |
 
 ## 10. Out of scope for this document
 
 - Per-service API contracts, database schemas, migration strategy and runbooks (separate backend docs).
 - Frontend component design and design system (`doc/frontend/`).
-- Phase 2+ designs: canvas view, supplier directory implementation (phase 3), bot calls/booking (phase 4, gated on D12 B/C + may-commit + India compliance), social phase and shared album.
-- D20 album-lite: proposed only; not part of the v1 design above.
+- Phase 2+ designs: canvas view, supplier directory implementation (phase 3), bot calls/booking (phase 4, gated on D12 B/C + may-commit + India compliance), social phase (discovery, follows, feeds).
+- Album moderation policy and abuse-reporting workflow (the v1 design covers host delete, soft delete and upload limits; a formal moderation/reporting process is a product/ops decision).
