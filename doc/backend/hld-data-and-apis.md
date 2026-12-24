@@ -1,9 +1,9 @@
 # TOC v1 — High-Level Design: Data Model & API Surface
 
 > Status: DRAFT for review — Tech Lead (OpenCode), 2026-12-25.
-> Scope: the canonical v1 flow (`doc/functional-flow/v2-functional-flow.md` §3.1–3.8) under decisions D1–D20 (`doc/tech-decisions/decisions.md`).
-> Architecture per D18/D19: `toc-core` (Rust/axum/sqlx — hosts, events, guests, tokens, invitations, checklist, budget, event memory, access control), `toc-chat` (Rust — two chats per event, websockets, message persistence), `toc-bot` (Python/LangGraph — suggest-only, D12 phase A), `toc-network` (Rust — supplier self-registration, STUB in v1, D16), `toc-web` (Next.js). Stores: PostgreSQL per service + DynamoDB (flexible event-kind memory, bot state) + S3-compatible storage behind a CDN. **No Redis in v1 (D19).**
-> Companion `hld-overview.md` (parallel worker) was absent when this was written; this document is designed standalone and stays consistent with D18/D19.
+> Scope: the canonical v1 flow (`doc/functional-flow/v2-functional-flow.md` §3.1–3.8) under decisions D1–D21 (`doc/tech-decisions/decisions.md`). **Album-lite is in v1 (D20/D21, approved 2026-12-25):** guests post photos into Chat 2; photos live in S3 behind toc-core's media domain and are viewable anytime as a per-event gallery. This supersedes the v2-flow §7 line that put the shared album in the social phase.
+> Architecture per D18/D19: `toc-core` (Rust/axum/sqlx — hosts, events, guests, tokens, invitations, checklist, budget, bot assignments, **event media**, event memory, access control), `toc-chat` (Rust — two chats per event, websockets, message persistence, media **references only**), `toc-bot` (Python/LangGraph — suggest-only, D12 phase A), `toc-network` (Rust — supplier self-registration, STUB in v1, D16), `toc-web` (Next.js). Stores: PostgreSQL per service + DynamoDB (flexible event-kind memory, bot state) + S3-compatible storage behind a CDN. **No Redis in v1 (D19).**
+> Companion `hld-overview.md` (parallel worker) was absent when this was written; this document is designed standalone and stays consistent with D18–D21.
 
 ---
 
@@ -11,14 +11,14 @@
 
 | Store | Owner | Holds |
 |---|---|---|
-| `toc-core` PostgreSQL | toc-core | Relational truth: hosts, events, functions, guests, tokens, invitations, RSVPs, companions, checklist, budget, bot assignments |
-| `toc-chat` PostgreSQL | toc-chat | conversations, participants, messages, surveys, responses |
+| `toc-core` PostgreSQL | toc-core | Relational truth: hosts, events, functions, guests, tokens, invitations, RSVPs, companions, checklist, budget, bot assignments, **media (event album, D21)** |
+| `toc-chat` PostgreSQL | toc-chat | conversations, participants, messages (incl. media **references**), surveys, responses |
 | `toc-network` PostgreSQL | toc-network | suppliers (stub; self-registration only, D16) |
 | DynamoDB `toc-event-memory` | toc-core (event-derived slices) + toc-bot (research artifacts) | Flexible per-event context for the bot (D19) |
 | DynamoDB `toc-bot-session-state` | toc-bot | LangGraph checkpoints |
-| S3 (`toc-media`) + CDN | toc-core (cards, source photos) | Versioned card assets (web + print), host-private source photos; reserved prefix for D20 chat photos (PROPOSED) |
+| S3 (`toc-media`) + CDN | toc-core (cards, source photos, event media) | Versioned card assets (web + print), host-private source photos, and event media: photos posted into Chat 2 and shown in the per-event gallery (D20/D21, in v1) |
 
-Rule of thumb: **Postgres holds the truth; DynamoDB holds bot-facing projections and framework state; S3 holds bytes.** Nothing in DynamoDB is the only copy of a user-visible fact.
+Rule of thumb: **Postgres holds the truth; DynamoDB holds bot-facing projections and framework state; S3 holds bytes; toc-chat never holds bytes.** Nothing in DynamoDB is the only copy of a user-visible fact.
 
 ---
 
@@ -212,6 +212,26 @@ CREATE TABLE bot_assignments (
   updated_at          timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX assignments_queue_idx ON bot_assignments (event_id, status, created_at);
+
+-- media — the event album (D20/D21, in v1). Photos enter via Chat 2; the album is an event asset.
+-- toc-core owns bytes+lifecycle; toc-chat stores only the media_id reference.
+CREATE TABLE media (
+  id                uuid PRIMARY KEY,               -- also names the S3 key (unguessable)
+  event_id          uuid NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  uploader_type     text NOT NULL CHECK (uploader_type IN ('host','cohost','guest')),
+  uploader_host_id  uuid REFERENCES hosts(id),      -- set when uploader_type IN ('host','cohost')
+  uploader_token_id uuid REFERENCES guest_tokens(id), -- set when uploader_type = 'guest' (the token is the identity)
+  s3_key            text NOT NULL UNIQUE,           -- events/{event_id}/media/{id}.{ext}
+  content_type      text NOT NULL,                  -- needed to render the gallery and to presign
+  status            text NOT NULL DEFAULT 'active' CHECK (status IN ('active','deleted')),
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  CHECK (
+    (uploader_type IN ('host','cohost') AND uploader_host_id IS NOT NULL AND uploader_token_id IS NULL)
+    OR
+    (uploader_type = 'guest' AND uploader_token_id IS NOT NULL AND uploader_host_id IS NULL)
+  )
+);
+CREATE INDEX media_event_idx ON media (event_id, status, created_at);   -- gallery feed
 ```
 
 Key constraints, in words:
@@ -252,7 +272,8 @@ CREATE TABLE participants (
 );
 CREATE INDEX participants_conv_idx ON participants (conversation_id) WHERE revoked_at IS NULL;
 
--- messages: text, photo ref (future D20), or survey — persist BEFORE fan-out (§8)
+-- messages: text, media reference, or survey — persist BEFORE fan-out (§8)
+-- No blobs in the chat DB: a photo message stores only media_id, owned by toc-core (D21).
 CREATE TABLE messages (
   id               bigserial PRIMARY KEY,
   conversation_id  uuid NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
@@ -261,12 +282,12 @@ CREATE TABLE messages (
   sender_ref       uuid,                        -- hosts.id / guests.id / NULL for bot
   display_name     text NOT NULL,               -- denormalized snapshot (privacy: names only)
   body             text,
-  photo_key        text,                        -- reserved for D20 (PROPOSED); NULL in v1
+  media_id         uuid,                        -- ref: toc-core media.id (photo messages, D20)
   survey_id        bigint REFERENCES surveys(id),
   drafted_by_type  text,                         -- provenance when the bot drafted and a human sent
   drafted_by_ref   uuid,
   created_at       timestamptz NOT NULL DEFAULT now(),
-  CHECK (body IS NOT NULL OR photo_key IS NOT NULL OR survey_id IS NOT NULL),
+  CHECK (body IS NOT NULL OR media_id IS NOT NULL OR survey_id IS NOT NULL),
   UNIQUE (conversation_id, seq)
 );
 CREATE INDEX messages_history_idx ON messages (conversation_id, seq DESC);
@@ -302,6 +323,7 @@ Key constraints, in words:
 - **`participants.display_name`** is the only guest attribute toc-chat ever stores. The internal participants feed (§7) returns names only; toc-chat physically cannot leak phone/email/RSVP state it never received (A2).
 - **`messages.seq`** is assigned in the insert transaction (`max(seq)+1` per conversation, single-node §8); it drives reconnect catch-up (`?after=`) and makes fan-out loss recoverable.
 - **Surveys are bound to a conversation**; the application rejects survey creation on the planning chat.
+- **`messages.media_id` is a cross-service reference**, validated against toc-core at post time (same event, `status='active'` — §7.4); deleting media in toc-core leaves the chat reference dangling and the message renders as "photo removed". toc-chat never stores or serves bytes (D21).
 
 ---
 
@@ -384,15 +406,14 @@ events/{event_id}/invitations/v{N}/card-web.webp     # guest-page card, ≤120 K
 events/{event_id}/invitations/v{N}/card-print.jpg     # flat share image, QR + short-link footer (D6) — PUBLIC via CDN, immutable
 events/{event_id}/card-source/{photo_id}.jpg          # host-uploaded source photo — PRIVATE, never CDN-fronted (A9)
 events/{event_id}/guest-page/{lang}/base.css          # the tiny static guest-page assets — PUBLIC via CDN
-# reserved, D20 (PROPOSED — album-lite; prefix fixed now so approval needs no migration):
-events/{event_id}/chat2/photos/{message_id}.webp      # guest-posted chat photos, unguessable keys
+events/{event_id}/media/{media_id}.{ext}              # event album photos (D20/D21, in v1) — PUBLIC via CDN, unguessable keys
 ```
 
 Policies:
 
 - `invitations/` and `guest-page/` prefixes: public-read through the CDN, `Cache-Control: public, max-age=31536000, immutable`. Immutable versioned keys mean no purge API is ever needed (§9.3).
 - `card-source/`: private — only toc-core can GET; renders into the card only; host-deletable; never used for training; the flat image is the only thing that leaves (A9).
-- D20 note: **proposed, not approved.** If approved, chat photos land at the reserved prefix with unguessable keys and CDN delivery; if not, the prefix simply stays empty. No v1 code depends on it (the `messages.photo_key` column is nullable and unused in v1).
+- `media/`: public-read through the CDN with unguessable keys (`media_id` is a uuid), `Cache-Control: public, max-age=86400` — a full day's edge caching for "viewable anytime", short enough that a host's delete disappears from the edge within a day (the gallery drops it immediately; the orphan CDN URL is the accepted tail). Objects are written by **presigned PUT** issued by toc-core; the row in `media` is created on upload confirmation (§7.1), so a client that abandons an upload leaves at most an orphaned S3 key, never a ghost gallery entry. Lifecycle: reap `media/` objects at event end + 90 days.
 
 ---
 
@@ -434,6 +455,10 @@ Policies:
 | PATCH | `/api/events/{id}/assignments/{aid}` | host/co-host | host-side status change (e.g. cancel) |
 | GET | `/api/events/{id}/dayof` | host/co-host | day-of dashboard payload (3.6) |
 | GET | `/api/events/{id}/dayof.txt` | host/co-host | print/copy-as-text (A5) |
+| POST | `/api/events/{id}/media/upload-url` | host/co-host JWT **or guest token** | album upload (D20/D21): `{content_type, bytes}` → `{media_id, presigned_put_url, s3_key}`; uploader_type derived from the credential |
+| POST | `/api/events/{id}/media` | host/co-host JWT **or guest token** | upload confirmation: activates the `media` row (idempotent on `media_id`) — the object exists and the gallery lists it |
+| GET | `/api/events/{id}/media` | host/co-host JWT **or guest token** | per-event photo gallery, newest first, `status='active'` only — **token-authorized for guests**, host JWT for manage |
+| DELETE | `/api/events/{id}/media/{mid}` | host/co-host JWT | host manage/delete: sets `status='deleted'`; gallery drops it immediately, chat messages render "photo removed" |
 | GET | `/e/{short_code}` | public | generic link: **names-only** picker page (A2, rate-limited) |
 | POST | `/e/{short_code}/claim` | public (plain form) | pick name → personal link; idempotent (§9.1) |
 | GET | `/event/g/{token}` | public (token) | pre-rendered guest page; logs `opened_at` on first fetch; HTML from origin (no-store), card/assets from CDN |
@@ -448,11 +473,12 @@ Guest-page performance notes (D8/D13): the HTML is server-rendered and served fr
 | POST | `/api/ws-tickets` | host JWT **or** guest token | one-time, 60 s WS connect ticket (§8.1) |
 | GET | `/ws` (upgrade) | ws ticket | websocket connection |
 | GET | `/api/conversations/{id}/messages?before=&after=` | participant | history page / reconnect catch-up (`after=` seq) |
-| POST | `/api/conversations/{id}/messages` | participant | post message — same write path as WS; survives bad signal; guests only in Chat 2 |
+| POST | `/api/conversations/{id}/messages` | participant | post message (text or `media_id`) — same write path as WS; survives bad signal; guests only in Chat 2 |
 | POST | `/api/conversations/{id}/surveys` | host/co-host (Chat 2) | create poll (D17) |
 | POST | `/api/surveys/{sid}/vote` | guest token | vote / re-vote — `UNIQUE (survey_id, guest_id)` |
 | GET | `/api/surveys/{sid}/results` | host/co-host | attributed results (D17 default; analytics out of v1) |
-| GET | `/api/events/{id}/gallery` | participant | **reserved — D20 PROPOSED; not in v1** |
+
+The per-event photo gallery lives in **toc-core** (`GET /api/events/{id}/media`, §7.1), not here — chat is where photos enter, the album is an event asset (D21).
 
 ### 7.3 toc-network — stub REST
 
@@ -470,6 +496,7 @@ No internal callers in v1; the bot does not read this service yet.
 | toc-chat → toc-core | GET | `/internal/events/{id}/summary` | existence, status, language |
 | toc-chat → toc-core | GET | `/internal/events/{id}/participants` | hosts, co-hosts, active-token guests — **names only** |
 | toc-chat → toc-core | POST | `/internal/guest-tokens/validate` | `{token}` → `{valid, guest_id, event_id, name}` — the token gate for Chat 2 |
+| toc-chat → toc-core | GET | `/internal/media/{id}/summary` | `{event_id, status}` — validate a `media_id` before persisting a photo message (same event, active) |
 | toc-core → toc-chat | POST | `/internal/conversations/ensure` | `{event_id, type}` — Chat 1 at CREATE; Chat 2 at first invitation send |
 | toc-core → toc-chat | POST | `/internal/events/{id}/completed` | freeze conversations at wrap-up |
 | toc-core → toc-chat | POST | `/internal/participants/revoke` | guest token revoked → drop Chat 2 access |
@@ -515,7 +542,7 @@ Client → server (`data` shapes):
 
 | type | data | who may send |
 |---|---|---|
-| `message.send` | `{"client_ref": "…", "body": "…", "photo_key": null}` | host/co-host (both chats); guest (Chat 2 only); bot never — bots post via the internal REST path |
+| `message.send` | `{"client_ref": "…", "body": "…", "media_id": null}` — exactly one of `body` / `media_id`; for photos the client has already completed the presigned upload flow (§7.1) and holds a `media_id` | host/co-host (both chats); guest (Chat 2 only); bot never — bots post via the internal REST path |
 | `survey.create` | `{"question": "…", "options": ["Sat", "Sun"]}` | host/co-host, Chat 2 |
 | `survey.vote` | `{"survey_id": 12, "option_index": 1}` | guest, Chat 2 |
 | `catchup` | `{"after": 179}` | any — server replays messages with seq > after |
@@ -525,7 +552,7 @@ Server → client:
 | type | data | notes |
 |---|---|---|
 | `message.ack` | `{"client_ref": "…", "id": 10231, "seq": 184}` | confirms the sender's own send |
-| `message.new` | `{"id": 10231, "body": "…", "photo_key": null, "survey_id": null, "drafted_by": null or {"type":"bot"}}` | fanned out to all live participants of the conversation |
+| `message.new` | `{"id": 10231, "body": "…", "media_id": null, "survey_id": null, "drafted_by": null or {"type":"bot"}}` | fanned out to all live participants of the conversation; photo rendering resolves `media_id` against the toc-core gallery/CDN URL |
 | `survey.new` | `{"survey_id": 12, "question": "…", "options": […]}` | |
 | `assignment.update` | `{"assignment_id": "…", "status": "reported"}` | Chat 1: bot reported |
 | `presence.join` / `presence.leave` | `{"actor": …}` | |
@@ -574,10 +601,11 @@ Deleting an unmerged duplicate is steps 1–2 with no RSVP move.
 
 ---
 
-## 10. Standing data-layer rules (from v2-flow §5)
+## 10. Standing data-layer rules (from v2-flow §5, amended by D20/D21)
 
-1. No guest phone/email/RSVP state ever reaches toc-chat or toc-bot — enforced structurally (names-only internal projections, §7.4) and not by convention.
+1. No guest phone/email/RSVP state ever reaches toc-chat or toc-bot — enforced structurally (names-only internal projections, §7.4) and not by convention. Guest-**contributed photos** are content, not data fields: the album shows what guests uploaded (`media` rows), never who they are beyond a name.
 2. No automated guest messaging exists in the data model: announcements and surveys are host/co-host-originated rows; the bot is never a Chat 2 sender.
 3. INR integers only; no payment tables anywhere in v1.
 4. The bot cannot call or book: `bot_assignments` has no vendor-contact or booking semantics — results are text/refs only (D12 phase A).
-5. Guests have no `hosts` row; the token is the identity, everywhere.
+5. Guests have no `hosts` row; the token is the identity, everywhere — including album uploads (`media.uploader_token_id`) and gallery access.
+6. **Album (D20/D21, in v1):** photos enter through Chat 2 as `media_id` references, are stored once in S3 under toc-core's presigned flow, and are viewable anytime via the token-authorized gallery. The host can delete any photo; chat keeps the reference and degrades gracefully ("photo removed"). toc-chat stores no image bytes, and if media volume ever demands it, the `media` domain can split out of toc-core without touching chat's schema (D21).

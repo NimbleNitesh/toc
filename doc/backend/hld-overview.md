@@ -24,7 +24,7 @@
 **Design principles:**
 
 1. **One owner per dataset.** A service reads another service's data only through its API. No shared tables, no cross-service SQL.
-2. **The guest page is a static artifact, not a request-time render.** It is rendered once per guest token, uploaded to S3 and served by the CDN (D8, D13).
+2. **The guest page is a tiny server-rendered document (no-store) on toc-core origin; only heavy assets (card, media) are CDN-cached.** Rendering at the origin gives reliable `opened_at` and instant revocation; at ≤~50 KB gzipped the budget (D8/D13) still holds — text-first, zero JS, plain-form RSVP. The card is generated once per invitation and CDN-cached (D13).
 3. **The bot proposes; the human commits.** Every bot output is a draft or a labeled finding. Accepted data is written by `toc-core` on an explicit host action (D5, D12 phase A, D15).
 4. **No hidden side effects.** The bot has no telephony, booking, payment or guest-messaging capability in v1 — enforced by tool allowlist and service permissions, not by prompt instructions.
 5. **Boring infrastructure first.** Single region, single chat instance, in-process WebSocket fan-out, managed Postgres, DynamoDB on-demand. Scale-out paths are named but not built.
@@ -108,7 +108,7 @@ flowchart LR
 | Chats, members, messages, polls, votes, read cursors | `toc-chat` | Postgres `chat` | Chat 2 stores display names only; photo messages store media references only (D21) |
 | Bot threads, checkpoints, assignment queue, research cache, drafts | `toc-bot` | DynamoDB `bot_state` | Large artifacts in S3 |
 | Supplier profiles / listings | `toc-network` | Postgres `network` | Stub schema in v1 |
-| Guest pages, card images, share images, media objects, chat attachments | `toc-core` / `toc-chat` | S3 + CDN | Keys owned by the writing service; media objects owned by `toc-core` (D21) |
+| Card images, share images, media objects, chat attachments | `toc-core` / `toc-chat` | S3 + CDN | Keys owned by the writing service; media objects owned by `toc-core` (D21). Guest-page HTML is **not** in S3 — it is server-rendered by `toc-core` origin (`no-store`) |
 
 ## 3. Services
 
@@ -123,12 +123,12 @@ flowchart LR
 - Guest list: guests, duplicate merge, per-guest token minting/revocation, names-only generic group link (idempotent token minting, rate-limited).
 - RSVPs: Going / Can't come / Maybe, named companions with child tick, per-guest allowance, RSVP-by date, one-line message; open tracking.
 - Checklist and budget: items, co-host edit attribution and conflict copies, INR whole-rupee budget lines with quantity × rate.
-- Invitations: card versions (carousel or AI-generated), QR + short-link footer, share image, **static guest-page rendering and upload to S3**, CDN purge on edit/revoke.
+- Invitations: card versions (carousel or AI-generated), QR + short-link footer, share image, **server-rendered guest page** (`no-store`; `opened_at` logged on fetch; revocation is immediate at origin — no CDN purge races).
 - **Media / album (D20, D21 — approved, v1):** owns the media domain — the `media` table (event-scoped; uploader = guest token or host; kind, S3 key, content type, size, created_at, deleted_at), **presigned S3 uploads** (short TTL, content-type and size constrained, key minted by `toc-core`), and the **gallery API**: token-authorized view for guests (event-scoped, display names only) and host-JWT manage/delete. Chat is where photos enter; the album is an event asset. If media volume ever demands it, the media domain can split into its own service without touching chat's schema.
 - Access control: the authority for "who may see/do what" — event membership, guest token introspection, bot/chat permission checks.
 - Internal event emission: `event.created`, `event.updated`, `guest.token_revoked`, `invitation.published` to `toc-chat` and `toc-bot` (transactional outbox in Postgres, at-least-once delivery, idempotent consumers).
 
-**Owned data:** Postgres `core` (hosts, sessions, events, event_members, event_functions, guests, guest_tokens, rsvps, rsvp_companions, checklist_items, checklist_item_versions, budget_lines, invitations, assets, media); DynamoDB `event_memory`; S3 prefixes `guest-pages/`, `cards/`, `share/`, `media/`.
+**Owned data:** Postgres `core` (hosts, sessions, events, event_members, event_functions, guests, guest_tokens, rsvps, rsvp_companions, checklist_items, checklist_item_versions, budget_lines, invitations, assets, media); DynamoDB `event_memory`; S3 prefixes `cards/`, `share/`, `card-source/`, `media/`.
 
 **Explicit non-responsibilities**
 
@@ -139,7 +139,7 @@ flowchart LR
 - Does not send email/SMS/WhatsApp to guests (manual host share only).
 - Does not render the host UI; `toc-web` does.
 
-**Interfaces:** public guest endpoints (`GET /g/{token}` is CDN-served, `POST /g/{token}/rsvp`, `GET /g/{token}/o.gif`, `GET /g/pick`, `POST /g/pick`); host API behind `toc-web` BFF (`/api/v1/...`, JWT); media endpoints (`/api/v1/events/{event_id}/media/...` — guest token for upload/gallery view, host JWT for manage/delete); internal API for `toc-chat` and `toc-bot` (`/internal/...`, service token).
+**Interfaces:** public guest endpoints (`GET /event/g/{token}` origin-rendered, `POST /event/g/{token}/rsvp`, `GET /e/{short_code}` names-only picker, `POST /e/{short_code}/claim`); host API behind `toc-web` BFF (`/api/v1/...`, JWT); media endpoints (`/api/v1/events/{event_id}/media/...` — guest token for upload/gallery view, host JWT for manage/delete); internal API for `toc-chat` and `toc-bot` (`/internal/...`, service token).
 
 ### 3.2 `toc-chat`
 
@@ -299,12 +299,8 @@ sequenceDiagram
   C->>S3: PUT cards/{event}/{card_version}.webp (immutable)
   C->>C: render share image with short link + QR footer (print-and-share)
   C->>S3: PUT share/{event}/{card_version}.png
-  loop each guest token
-    C->>C: render static guest page (inline CSS, text-first, no JS)
-    C->>S3: PUT guest-pages/{event}/{token}/index.html
-  end
   C->>PG: insert invitation record + asset keys
-  C->>CDN: warm / purge affected paths (optional)
+  Note over C: guest pages are server-rendered at request time (no-store) — nothing to upload or purge
   C-->>W: per-guest links, copy-ready messages, share image URL
   W-->>H: copy-ready per-guest messages + share image
   H->>H: share manually via WhatsApp (outside the system)
@@ -325,25 +321,17 @@ sequenceDiagram
 sequenceDiagram
   autonumber
   actor G as Guest
-  participant CDN as CDN
-  participant S3 as S3
   participant C as toc-core
   participant PG as Postgres core
+  participant CDN as CDN
 
-  G->>CDN: GET /g/{token} (WhatsApp in-app browser)
-  alt cache hit
-    CDN-->>G: static HTML (inline CSS, text-first, no JS)
-  else cache miss
-    CDN->>S3: GET guest-pages/{event}/{token}/index.html
-    S3-->>CDN: HTML
-    CDN-->>G: static HTML
-  end
-  G->>CDN: GET card image (immutable, cached)
-  CDN-->>G: WebP <=120 KB
-  G->>C: GET /g/{token}/o.gif (1x1 open pixel, no-store)
+  G->>C: GET /event/g/{token} (WhatsApp in-app browser)
+  C->>PG: token hash lookup, revoked_at check
   C->>PG: update guest_tokens.opened_at if null
-  C-->>G: 204 / 1x1 GIF
-  G->>C: POST /g/{token}/rsvp (application/x-www-form-urlencoded, no JS)
+  C-->>G: server-rendered HTML (inline CSS, text-first, no JS, no-store)
+  G->>CDN: GET card image (immutable, CDN-cached)
+  CDN-->>G: WebP <=120 KB
+  G->>C: POST /event/g/{token}/rsvp (application/x-www-form-urlencoded, no JS)
   C->>PG: lookup token_hash, check revoked_at, event active
   C->>PG: validate companions vs allowance, upsert rsvp + companions, set replied_at
   C-->>G: minimal HTML confirmation (inline CSS, no JS)
@@ -351,11 +339,10 @@ sequenceDiagram
 
 **Notes**
 
-- The guest page is **not** rendered by `toc-core` at request time and **not** served by `toc-web`; the CDN serves it from S3. `toc-core` is on the path only for the open pixel and the RSVP POST.
+- The guest page is **server-rendered by `toc-core` origin** (`no-store`) — the same fetch logs `opened_at`, so open tracking is exact (no pixel to block) and revocation is instant (no CDN purge race). Only the heavy card/assets come from the CDN. `toc-web` never serves it.
 - Token validation is a hash lookup (`SHA-256(token)`), a revocation check and an event-state check. No account, no cookie, no session.
 - The RSVP POST is a plain HTML form: works with JavaScript disabled and inside WhatsApp's in-app browser. The response is a small server-rendered HTML page (no JS framework).
-- Open tracking is a 1×1 pixel (no JS); CDN access-log ingestion is the fallback if the pixel is dropped by a client.
-- Revocation: `toc-core` sets `revoked_at`, purges the CDN path (or relies on a short TTL), rejects the RSVP POST, and notifies `toc-chat` to close the guest's Chat 2 socket.
+- Revocation: `toc-core` sets `revoked_at`; the page lookup and the RSVP POST both reject immediately (410), and `toc-chat` is notified to close the guest's Chat 2 socket.
 
 ### 4.4 Chat message flows
 
@@ -505,13 +492,13 @@ sequenceDiagram
 | Principal | Credential | Issued by | Used for | Notes |
 |---|---|---|---|---|
 | **Host / co-host** | Access JWT (EdDSA, 15 min) + rotating refresh token (opaque, 30 days, hashed in `sessions`) | `toc-core` | `toc-web` BFF calls, WS ticket request, media manage/delete | Refresh token in httpOnly, Secure, SameSite=Lax cookie; access token never in localStorage |
-| **Guest** | Per-guest token (128-bit random, opaque) | `toc-core` at invitation generation | Static guest page URL, RSVP POST, open pixel, Chat 2 WS, media upload + gallery view (D21) | No account; stored as SHA-256 hash; revocable; scoped to one event |
+| **Guest** | Per-guest token (128-bit random, opaque) | `toc-core` at invitation generation | Guest page URL, RSVP POST, Chat 2 WS, media upload + gallery view (D21) | No account; stored as SHA-256 hash; revocable; scoped to one event |
 | **Bot** | Service principal `bot` (no user row) | `toc-core` service registry | Chat 1 participant, internal APIs | Cannot authenticate as a host or guest; no guest tokens |
 | **Service** | Per-service bearer token (mTLS-lite) | Deployment secret store | Internal service-to-service calls | Private network only; scoped per caller; rotatable |
 
 **Host JWT.** Claims: `iss=toc-core`, `sub=host_id`, `sid=session_id`, `aud` (`toc-web` or `toc-chat`), `iat`, `exp`, `jti`. `toc-web` verifies locally against `toc-core` JWKS; `toc-chat` verifies WS tickets signed by `toc-core`. Co-host is the same account class with an `event_members` row (`role=cohost`); authorization checks role per event.
 
-**Guest token.** Opaque capability token, no structure. Scopes are implicit in the endpoint: `GET /g/{token}` (CDN static page), `POST /g/{token}/rsvp`, `GET /g/{token}/o.gif`, `WS /ws?chat=guests`, media upload + gallery view (`/api/v1/events/{event_id}/media/...`, D21). Validation = hash lookup + `revoked_at IS NULL` + event active. The token appears in URLs, so: `Referrer-Policy: no-referrer` on guest pages, no third-party resources, no full-token logging (log `token_id` only), per-token CDN cache key. The generic group link (`/g/pick`) lists **names only**, is rate-limited, and re-selecting a name returns the same token (idempotent minting).
+**Guest token.** Opaque capability token, no structure. Scopes are implicit in the endpoint: `GET /event/g/{token}` (origin-rendered page), `POST /event/g/{token}/rsvp`, `WS /ws?chat=guests`, media upload + gallery view (`/api/v1/events/{event_id}/media/...`, D21). Validation = hash lookup + `revoked_at IS NULL` + event active. The token appears in URLs, so: `Referrer-Policy: no-referrer` on guest pages, no third-party resources, no full-token logging (log `token_id` only), no per-token CDN cache key exists (HTML is no-store). The generic group link (`/e/{short_code}`) lists **names only**, is rate-limited, and re-selecting a name returns the same token (idempotent minting).
 
 **Bot identity.** A system participant, not an account. It authenticates with its service token; `toc-core` grants it read-only event context (PII-redacted) and draft endpoints; `toc-chat` accepts bot-authored messages **only in Chat 1** and only via the internal API. In Chat 2 the bot has no write path; a host-approved draft is sent by the host and attributed to the host.
 
@@ -525,13 +512,13 @@ Budget (D8 as amended by D13): first view ≤ ~200 KB; card image ≤ ~120 KB (J
 
 **Design decisions that meet it:**
 
-1. **Static, pre-rendered per guest token.** At invitation generation (and on event edit), `toc-core` renders one HTML document per guest token and uploads it to S3 (`guest-pages/{event}/{token}/index.html`). The CDN serves it; no application server is on the HTML path.
+1. **Tiny server-rendered document, heavy assets at the edge.** `toc-core` renders the HTML per open (`no-store`, ≤~50 KB gzipped): this is what makes `opened_at` exact and revocation instant. Only the card and images are CDN-cached. No JS framework, no hydration.
 2. **Zero JS framework.** The page is HTML + inline CSS + system fonts. No React, no hydration, no external fonts, no analytics, no third-party requests. Target HTML+CSS ≤ ~50 KB gzipped (feasibility §1).
 3. **Text before card.** DOM order puts event details, host notes and the RSVP form before the card `<img>`; the card has explicit dimensions to avoid layout shift and is served as WebP/JPEG q~70, ≤ ~120 KB, immutable and CDN-cached.
 4. **Card generated once per invitation.** The card image is shared by all guests of a card version and cached at the CDN edge; it is never generated per request (D13).
 5. **Plain-form RSVP.** `<form method="post" action="https://api.../g/{token}/rsvp">` with `application/x-www-form-urlencoded`; no JavaScript, no fetch, no JSON. `toc-core` responds with a small server-rendered HTML confirmation (inline CSS, no JS).
-6. **Open tracking without JS.** A 1×1 pixel (`GET /g/{token}/o.gif`, `Cache-Control: no-store`) records `opened_at` once; CDN access-log ingestion is the fallback.
-7. **Cache policy.** HTML: short TTL or purge-on-change (event edit, revoke); card and share images: immutable, versioned URLs. Revocation purges the page path and blocks the RSVP POST immediately.
+6. **Open tracking without JS.** `opened_at` is logged on the page fetch itself (server-rendered, `no-store`) — no pixel, no image-blocking loss.
+7. **Cache policy.** HTML: never cached (`no-store`) — always current, revocation immediate. Card and share images: immutable, versioned URLs (§9.3 of the data/API doc).
 8. **Budget enforcement in CI.** A build check measures generated HTML+CSS gzipped size and card image bytes; a synthetic check runs the page on the Fast 3G / 4G profile and asserts the D13 degradation rule on Slow 3G.
 
 **Forbidden on the guest page:** JS frameworks, external fonts/scripts, analytics, third-party images, any other guest's data, phone/email of any guest, "who is coming" lists.
