@@ -1,6 +1,6 @@
 # Occasion Canvas (TOC) v1 — Functional Flow (Personal Event Organizer)
 
-> Status: DRAFT for review — chat + suggest-only bot added to v1 per D14/D15 (Owner, 2026-12-25)
+> **SUPERSEDED by `v2-functional-flow.md` (2026-12-25)** — kept for history. Do not update this file; the canonical v1 flow lives in v2.
 > Companion to `idea.md` and `doc/functional-flow/v1-feasibility.md`. The 2026-12-22 update adopted the product gaps review (`doc/product/gaps.md`); the 2026-12-23 rework made every vision addition explicitly deferred; this 2026-12-25 update moves **two chats per event (TOC's own web chat, D14)** and the **suggest-only bot (D12 phase A, D15)** into v1, per the Owner's decisions with D11 rejected.
 > Scenario this must serve perfectly: *a son plans his parents' 25th anniversary*; *a couple plans their own wedding*.
 
