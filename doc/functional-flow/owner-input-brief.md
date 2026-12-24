@@ -2,6 +2,17 @@
 
 > Author: Tech Lead, 2026-12-25. Purpose: every open question is explained — what it means, the options, the tradeoffs, the recommendation — so the Owner can decide without a meeting. Answers get logged in `decisions.md` and reflected in the flow.
 
+## Resolution log
+
+- **2026-12-25 — Build vs integrate (§2):** **Answered.** Build, via **supplier self-registration** (D16) — vendors create their own profiles as they wish; that is the networking-site concept. No hand-seeding; aggregator integrations (JustDial/Google) evaluated later. Freshness/fake-data risk accepted: v1 money conversations happen on calls with humans, and review reputation (Google Maps etc.) disciplines suppliers.
+- **2026-12-25 — May-commit (§3):** **Deferred.** Start with v1 (suggest-only, D12 phase A); revisit phase C with real usage data, threshold-based if adopted.
+- **2026-12-25 — Surveys (§4):** **Clarified (D17).** Chat-2 surveys are simple polls; response analytics ignored for v1; attribution detail deferred (attributed stays the default).
+- **2026-12-25 — Beachhead (§1):** **Reframed.** With self-registration there is no supply-seeding gate; city/event-type becomes a launch/GTM question, not a build gate. The recommendations below remain on file as GTM input.
+
+The original brief is preserved below for reference.
+
+---
+
 ## 1. Beachhead — which city, which event type?
 
 **Why this decision exists.** The supplier network v0 (D10, approved) is seeded **by hand, at TOC's cost**. A city decides where that seed supply physically lives; an event type decides which checklist templates, card designs, budget shapes and vendor categories get built first. The bot's Chat-1 suggestions are only as good as the supply behind them — a bot that suggests vendors it cannot verify is worse than no bot.

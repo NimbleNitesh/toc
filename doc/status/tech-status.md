@@ -14,8 +14,8 @@
 
 1. Technical spec: system design for the organizer app — now three services: organizer + chat (websockets, own platform) + supplier (D10); chat identity via per-guest tokens.
 2. Swarm planning: first build tasks from the locked v1 flow (now incl. Chat 1/Chat 2 + suggest-only bot).
-3. Owner inputs still owed: beachhead city + event type; build-vs-integrate supply; bot may-commit rights (phase-4 gate).
+3. Done 2026-12-25: D16 (supplier self-registration, no hand-seeding, no aggregator integration now) and D17 (surveys = simple polls) approved; bot's v1 vendor research = web/general knowledge, labeled unverified; may-commit deferred to post-v1.
 
 ## Open blockers
 
-- Beachhead city + event type; build-vs-integrate supply; bot may-commit rights — all phase-3/4 gates, not v1 blockers.
+- None blocking v1. Phase-4 gate (bot calls/booking) needs India telephony/consent scoping and the may-commit call, revisited post-v1.

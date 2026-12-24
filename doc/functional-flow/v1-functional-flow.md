@@ -10,7 +10,7 @@
 
 **The v1 promise stays "you will not lose the count."** v1 is judged on whether the host always knows the count — who has not replied, who is coming, confirmed adults and children separately — and can act on it on the day.
 
-**The vision's promise — "you will not do the work" (`doc/product/vision.md` §3) — is still a later-phase claim and must not leak into v1's scope.** The bot now drafts and proposes inside Chat 1, but the host assigns, decides and sends (D5); **the bot calls nobody and books nothing in v1 (D12 phase A)**. Bot calls, booking, the supplier network and the canvas remain deferred — see "How v1 serves the vision" and "Explicitly deferred (phase map)" below.
+**The vision's promise — "you will not do the work" (`doc/product/vision.md` §3) — is still a later-phase claim and must not leak into v1's scope.** The bot now drafts and proposes inside Chat 1, but the host assigns, decides and sends (D5); **the bot calls nobody and books nothing in v1 (D12 phase A)** — money conversations stay on calls with humans (D16). Bot calls, booking, the supplier network and the canvas remain deferred — see "How v1 serves the vision" and "Explicitly deferred (phase map)" below.
 
 **Out (deferred):** public event search/discovery, follow, feeds, photo posting/likes (social app), vendor marketplace/booking, payments, business accounts, the occasion canvas, the supplier network, bot calls, the shared album.
 
@@ -27,9 +27,9 @@
 - **The two chats** (§3.8) — the vision's "operating room", now attached to the event in v1 via TOC's own web chat: the bot's findings and the host's assignments in Chat 1, announcements and surveys to guests in Chat 2.
 - **The checklist and budget** (§3.2/3.5) are the honest starting point of the vision's "Notion-style tracker"; the day-of view (§3.6) is the run room.
 
-**v1 is the only part testable without supply.** No suppliers, no telephony, no consent surface — the bot suggests from a hand-curated starter list and never calls (D12 phase A). It now answers two questions — *does a host come back to the event workspace between creating the event and the day itself, and do they trust the bot's drafting enough to assign it work in Chat 1?* — and every later phase depends on those answers.
+**v1 is the only part testable without supply.** No suppliers, no telephony, no consent surface — the bot researches vendors via web knowledge, labeled unverified, and never calls (D12 phase A; D16). It now answers two questions — *does a host come back to the event workspace between creating the event and the day itself, and do they trust the bot's drafting enough to assign it work in Chat 1?* — and every later phase depends on those answers.
 
-Decisions made alongside this update keep the rest of the vision addable without rework (per `doc/functional-flow/v1-feasibility.md`): **D13 (approved 2026-12-25)** pins the guest-page **network profile** so the D8 budget is testable (§3.4), and **D10 (approved 2026-12-25)** settles the supplier network as a **third backend domain**, so the bot's vendor suggestions can move from the hand-curated starter list to a real network later without model rework. **D11 (defer chat) was rejected** — chat is in v1, carried by TOC's own web.
+Decisions made alongside this update keep the rest of the vision addable without rework (per `doc/functional-flow/v1-feasibility.md`): **D13 (approved 2026-12-25)** pins the guest-page **network profile** so the D8 budget is testable (§3.4), and **D10 (approved 2026-12-25)** settles the supplier network as a **third backend domain**, so the bot's vendor suggestions can move from web/general-knowledge research to the real supplier directory later without model rework (self-registration, D16). **D11 (defer chat) was rejected** — chat is in v1, carried by TOC's own web.
 
 ## 2. Actors
 
@@ -38,7 +38,7 @@ Decisions made alongside this update keep the rest of the vision addable without
 | **Host** | Yes (email signup) | Creates and owns the event. The v1 primary user. |
 | **Co-host** | Yes | Invited by host to co-manage one event (e.g., spouse, sibling). Same powers as host on that event, except deleting/transferring ownership. |
 | **Guest** | **No account in v1** | Opens a **personal invitation link**, RSVPs on a fast guest-facing page; joins **Chat 2** through the same per-guest token. |
-| **Bot** | No account — a system participant | Sits in **Chat 1** as the suggest-only planner (D15; D12 phase A): drafts, proposes vendors from a hand-curated starter list, reports findings, takes work assignments. **It calls nobody and books nothing.** |
+| **Bot** | No account — a system participant | Sits in **Chat 1** as the suggest-only planner (D15; D12 phase A): drafts, researches vendors from the web and general knowledge (clearly labeled unverified — no supplier directory exists yet, see phase map), reports findings, takes work assignments. **It calls nobody and books nothing; money discussions stay on calls with humans (D16).** |
 
 ## 3. Event lifecycle
 
@@ -110,13 +110,13 @@ Guest opens their personal link → **fast, mobile-first page** (see budget belo
 Every event gets **two chats, carried by TOC's own web chat** — no WhatsApp dependency, no third-party platform (D11 rejected). The bot participates suggest-only (D12 phase A).
 
 **Chat 1 — planning (bot ↔ organizer(s)):**
-- The bot drafts the invitation card, the checklist and the guest messages, and **proposes vendors from a hand-curated starter list** (by budget and location). There is no supplier network yet — the list is seeded by hand and judged on accuracy (see the phase map).
+- The bot drafts the invitation card, the checklist and the guest messages, and **researches vendors by budget and location from the web and general knowledge, clearly labeled unverified**. There is no supplier directory yet; it arrives as phase 3 via supplier self-registration (D16). In v1 every money conversation stays on calls with humans.
 - The bot **reports findings** ("three decorators in your budget near the venue") and the host **assigns work** in reply ("find a DJ under ₹15k", "check parking at the venue"). The host's **assignments queue is visible** in the workspace: each assignment shows open / in progress / reported.
 - **The bot cannot call or book (D12 phase A).** It may propose a vendor, draft the message to send them, and remind the host — the host makes every contact themselves.
 - Host and co-host are both present; every bot output is labeled as a draft — the host selects, reviews, tweaks (D5).
 
 **Chat 2 — guests (all guests, host, co-host, bot):**
-- **Announcements and simple surveys/polls, posted by host or co-host.** The bot may draft them; the host reviews and sends — **the bot never posts to guests on its own.**
+- **Announcements and simple surveys/polls, posted by host or co-host.** Surveys are simple polls — no analytics in v1 (D17). The bot may draft them; the host reviews and sends — **the bot never posts to guests on its own.**
 - **Guests participate through their per-guest token — no accounts.** The token is the same one as their invitation link: a revoked link revokes chat access too. One chat participant per guest token (companions don't exist in chat).
 - **Privacy rule (A2, absolute — unchanged):** no guest data on guest-facing surfaces. The guest chat shows **names only — never phone/email**, no RSVP state, no "who is coming". Guests cannot see each other's contact details; no guest-to-guest private messaging in v1.
 - Chat 2 does not replace the invitation link — the per-guest link remains the RSVP path (D6).
@@ -144,7 +144,7 @@ Every event gets **two chats, carried by TOC's own web chat** — no WhatsApp de
 4. **Invitation sending = manual share** (copy-ready per-guest messages + QR'd image), not automated email/SMS to guests.
 5. Public events, search, and the entire social app (with the shared album) are the **final phase** — see the phase map below.
 6. **INR only** in v1 (A7).
-7. **Chat 2 surveys are attributed, not anonymous** — *assumption, not decided:* the host sees who answered what (the per-guest token identifies the guest), unless the Owner asks for an anonymous option per survey. Flagged for the next review.
+7. **Chat 2 surveys are simple polls with attributed responses** — host sees who answered what (D17); response analytics are out of v1; an anonymous per-survey option may be added later if hosts ask.
 
 ## 6. Explicitly not in v1
 
@@ -161,7 +161,7 @@ Every element of the vision (`doc/product/vision.md`) has a phase and a gate. **
 | Vision element | Phase | Gate (what must be true before it starts) |
 |---|---|---|
 | **Structured canvas view** over v1 records — functions, checklist, budget and the invitation card as one visual planning surface on the existing event | Phase 2 | None — cheap; reuses v1 records. (Free-form painting canvas is much later still.) |
-| **Supplier network v0** — supplier registration + a hand-curated list in **one beachhead city**; no booking, no payments, no live availability | Phase 3 | **D10 approved** (third backend domain, Owner 2026-12-25); **remaining gate: the Owner's beachhead answer (which city, which event type)**. Until then the bot's Chat 1 suggestions run on the hand-curated starter list (§3.8). |
+| **Supplier network v0** — supplier **self-registration**: vendors create their own profiles (D16); no booking, no payments, no live availability, no hand-seeding | Phase 3 | D10 and D16 approved. No supply-side gate remains; launch/GTM focus (city, event type) is a marketing question, not a build gate. Until the directory exists, the bot's Chat 1 suggestions run on web/general knowledge, labeled unverified (§3.8). |
 | **Bot calls to gather prices, then booking** — the bot calls vendors for price/availability, host approves with one tap (D12 phase B); commit rights only per D12 phase C | Phase 4 | The **D12 ladder** (approved) proving out through phase B, **and** the Owner's **may-commit** answer, **and** India telephony/consent compliance scoped (per-call consent, recording, unsolicited-communication rules). |
 | **Shared album** — one album per event, any guest adds to it, host owns it, lives on the event page | Social phase | The social app opens (photo posting, likes and comments are social features — §1 Out; the album joins the event page when that phase arrives). |
 
