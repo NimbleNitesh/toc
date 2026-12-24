@@ -19,3 +19,4 @@
 ## Open blockers
 
 - D10–D13 Owner approval (see `doc/tech-decisions/decisions.md`).
+- Open questions remaining: chat platform (structure answered 2026-12-25: Chat 1 = bot-host planning chat, Chat 2 = all-guests announcements/surveys); beachhead city + event type; build-vs-integrate supply; bot commit rights.

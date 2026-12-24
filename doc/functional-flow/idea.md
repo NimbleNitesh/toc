@@ -115,10 +115,13 @@ The order is the Tech Lead's, taken from `v1-feasibility.md` §2–3 and D10–D
 
 Verbatim from `doc/product/vision.md` §6. These block phases 3–5, not v1.
 
-1. **"Which two chats?"** — *"he said every event gets **two** chats. Which two was not stated. A host-side chat and a guest-side chat is the natural reading, but it is a reading, and the answer changes what the bot does in each."* The platform question is the same decision surface: *"Which platform carries the group: TOC's own chat, WhatsApp, or no chat at all and the event page only?"*
+1. ~~"Which two chats?"~~ — **Answered by the Owner (2026-12-25):**
+   - **Chat 1 — planning chat:** between the **bot and the organizer(s)**. The bot reports what it found (vendors in budget, near the location), and the **host assigns work** to the bot here — make calls, find vendors, etc. This is where planning happens.
+   - **Chat 2 — guest chat:** where **all guests** are present; announcements, surveys, general communication happen here.
+   - **Still open:** which platform carries these (TOC's own chat vs WhatsApp vs event page only) — the structure is known, the carrier is not.
 2. **"Which city and which event type is the beachhead?"** — *"A city decides where supply is seeded and where the bot's suggestions are real. An event type decides the checklist, the card, the budget shape and the vendors."*
 3. **"TOC's own supplier network, or integrating the ones that already exist?"** — *"He said the supply is identified 'through our network', which points at the first option, and that is a large commitment."*
-4. **"May the bot call vendors and commit before he approves?"** — with the India constraint attached: *"Recording and reviewing a host's calls, and a bot placing calls to businesses, both need consent that is explicit and per-person, and a bot calling at scale runs into telephony and unsolicited-communication rules."*
+4. **"May the bot call vendors and commit before he approves?"** — now sharpened by the Chat-1 delegation model: the host assigns call-finding work in Chat 1; the question remains whether the bot may **commit** a booking itself, or must bring options back for one-tap approval. Plus the India constraint: *"Recording and reviewing a host's calls, and a bot placing calls to businesses, both need consent that is explicit and per-person, and a bot calling at scale runs into telephony and unsolicited-communication rules."*
 
 ## 10. Decisions made (2026-12-07, updated 2026-12-23)
 
