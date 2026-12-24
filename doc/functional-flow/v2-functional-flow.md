@@ -6,11 +6,11 @@
 
 ## 1. Scope
 
-**One registered host (optionally a co-host) creates and plans a private event end-to-end — guest list, per-guest invitations, attributable RSVPs, planning checklist, budget, day-of view — with two built-in chats and a suggest-only AI bot.**
+**One registered host (optionally a co-host) creates and plans a private event end-to-end — guest list, per-guest invitations, attributable RSVPs, planning checklist, budget, day-of view — with two built-in chats, a suggest-only AI bot, and a shared event photo album.**
 
 - **Promise:** "you will not lose the count." The host always knows who is coming, who hasn't replied, who hasn't opened — split into confirmed adults and children — on the day.
 - **Free.** No pricing surfaces in v1.
-- **Not in v1:** the canvas, the supplier directory, bot calls and booking, the shared album, public discovery/feeds, payments, native apps. (Phase map, §8.)
+- **Not in v1:** the canvas, the supplier directory, bot calls and booking, public discovery/feeds, payments, native apps. (Phase map, §8.)
 
 ## 2. Actors
 
@@ -18,7 +18,7 @@
 |---|---|---|
 | **Host** | Yes (email) | Creates and owns the event. Primary user. |
 | **Co-host** | Yes | Co-manages one event (spouse, sibling). All powers except delete/transfer ownership. |
-| **Guest** | **No account** | Identified by a per-guest invitation token. RSVPs on the guest page; joins Chat 2 via the same token. |
+| **Guest** | **No account** | Identified by a per-guest invitation token. RSVPs on the guest page; joins Chat 2 via the same token; posts photos to the event album. |
 | **Bot** | System participant (no account) | Lives in Chat 1. Drafts content, researches vendors, reports findings, receives work assignments. **Never calls, never books, never messages guests on its own.** |
 
 ## 3. Event lifecycle
@@ -80,6 +80,11 @@ Guest opens their personal link → fast mobile page: card, event details + func
 - **Chat 1 — planning (bot ↔ organizer(s)).** Opens at event creation. The bot drafts the card, checklist and guest messages; **researches vendors by budget and location from web/general knowledge — clearly labeled unverified** (no supplier directory exists in v1); reports findings; receives work assignments from the host (visible assignments queue). **It never calls, never books, and every money conversation stays on calls with humans.**
 - **Chat 2 — guests (all guests + host, co-host, bot).** Opens when the first invitation goes out. **Announcements and simple surveys/polls** (no analytics), posted by host/co-host; the bot may draft them, the host reviews and sends. Guests participate via their per-guest token. Chat 2 shows **names only** — never phone/email/RSVP data. Chat 2 does not replace the invitation link (the per-guest link remains the RSVP path).
 
+### 3.9 Event photo album
+- **Posting:** guests (and hosts) post photos into Chat 2 as photo messages — the album's entry point. Uploads go directly to S3 via presigned URLs issued by toc-core; chat messages store only media references.
+- **Gallery:** every event has a photo gallery view (screen 9) — all album photos for that event, viewable anytime, including long after the event date. Access is token-gated (guests) / host-JWT (management).
+- **Ownership:** the host owns the album — can delete any photo. Same privacy rule as everywhere: photos are event-scoped, never public, names never attached by the system.
+
 ## 4. Screens
 
 | # | Screen | Who | Purpose |
@@ -91,7 +96,8 @@ Guest opens their personal link → fast mobile page: card, event details + func
 | 5 | Invitation builder | Host, Co-host | Carousel or AI-generate; per-guest links; QR'd share image |
 | 6 | Invitation / RSVP page | Guest | Performance-critical public page |
 | 7 | Chat 1 — planning | Host, Co-host, Bot | Drafts, vendor research, work assignments |
-| 8 | Chat 2 — guests | Guest (token), Host, Co-host | Announcements, surveys; names only |
+| 8 | Chat 2 — guests | Guest (token), Host, Co-host | Announcements, surveys, photo posting; names only |
+| 9 | Event photo gallery | Guest (token), Host | All album photos per event, viewable anytime; host moderates |
 
 ## 5. Standing rules
 
@@ -121,4 +127,4 @@ Canvas (structured view = phase 2; free-form = later) · supplier directory (pha
 | **2** | Structured canvas view over event records | — |
 | **3** | Supplier directory v0 (self-registration; no booking) | — |
 | **4** | Bot calls to gather prices → booking (ladder B/C) | D12 B/C + may-commit decision + India compliance |
-| **5** | Social: shared album, discovery, follows, feeds | — |
+| **5** | Social: discovery, follows, feeds (the album shipped in v1) | — |
