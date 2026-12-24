@@ -12,11 +12,10 @@
 
 ## Next up
 
-1. Owner decisions on D10–D13 (supplier network as third domain · chat deferral + channel attachment point · bot autonomy ladder · D8 network-profile pin) — and the four Owner-only open questions in `idea.md` §9.
-2. Technical spec: system design for the organizer app (D1) against the locked v1 flow.
-3. Swarm planning: first build tasks from the approved flow.
+1. Technical spec: system design for the organizer app — now three services: organizer + chat (websockets, own platform) + supplier (D10); chat identity via per-guest tokens.
+2. Swarm planning: first build tasks from the locked v1 flow (now incl. Chat 1/Chat 2 + suggest-only bot).
+3. Owner inputs still owed: beachhead city + event type; build-vs-integrate supply; bot may-commit rights (phase-4 gate).
 
 ## Open blockers
 
-- D10–D13 Owner approval (see `doc/tech-decisions/decisions.md`).
-- Open questions remaining: chat platform (structure answered 2026-12-25: Chat 1 = bot-host planning chat, Chat 2 = all-guests announcements/surveys); beachhead city + event type; build-vs-integrate supply; bot commit rights.
+- Beachhead city + event type; build-vs-integrate supply; bot may-commit rights — all phase-3/4 gates, not v1 blockers.
